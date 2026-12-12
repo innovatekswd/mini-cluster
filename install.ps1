@@ -21,6 +21,8 @@ param(
     [string]$InstallDir = "$env:ProgramFiles\MiniCluster",
     [string]$DataDir    = "$env:ProgramData\MiniCluster",
     [int]   $Port       = 0,
+    # Domain,Private | Any | None. Default: Any on Windows Server, Domain,Private elsewhere.
+    [string]$FirewallProfile = $env:MINICLUSTER_FIREWALL_PROFILE,
     [switch]$Uninstall
 )
 
@@ -50,6 +52,16 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 # Copy-Item that retries for a while: right after the old process exits, its
 # exe can stay locked for a few seconds (image unmapping, antivirus scan).
+# Which firewall profiles the inbound rule covers. A server exists to be
+# reached, and outside a domain its network is usually "Public", which a
+# Domain/Private rule does not cover; a workstation keeps the narrower default.
+function Resolve-FirewallProfile([string]$Requested) {
+    if ($Requested) { return $Requested }
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    if ($os -and $os.ProductType -ne 1) { return 'Any' }
+    return 'Domain,Private'
+}
+
 function Copy-Retry([string]$From, [string]$To) {
     for ($i = 1; ; $i++) {
         try { Copy-Item -Path $From -Destination $To -Force; return }
@@ -203,14 +215,28 @@ if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
 sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
 sc.exe failureflag $ServiceName 1 | Out-Null
 
-if (-not (Get-NetFirewallRule -DisplayName 'MiniCluster API' -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName 'MiniCluster API' -Direction Inbound -Protocol TCP `
-        -LocalPort $Port -Action Allow -Profile Domain,Private | Out-Null
-    Write-Host "  - Firewall rule added: TCP $Port (Domain, Private)" -ForegroundColor Green
+$fwProfile = Resolve-FirewallProfile $FirewallProfile
+if ($fwProfile -eq 'None') {
+    Write-Host "  - Firewall rule skipped (-FirewallProfile None)"
 } else {
-    # Keep the rule on the port actually configured (it may have changed).
-    Get-NetFirewallRule -DisplayName 'MiniCluster API' | Get-NetFirewallPortFilter |
-        Set-NetFirewallPortFilter -LocalPort $Port
+    $profiles = $fwProfile -split ','
+    $rule = Get-NetFirewallRule -DisplayName 'MiniCluster API' -ErrorAction SilentlyContinue
+    if (-not $rule) {
+        New-NetFirewallRule -DisplayName 'MiniCluster API' -Direction Inbound -Protocol TCP `
+            -LocalPort $Port -Action Allow -Profile $profiles | Out-Null
+        Write-Host "  - Firewall rule added: TCP $Port ($fwProfile)" -ForegroundColor Green
+    } else {
+        # Keep the rule on the port and profiles actually configured.
+        $rule | Set-NetFirewallRule -Profile $profiles
+        $rule | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort $Port
+    }
+    if ($fwProfile -ne 'Any') {
+        $public = Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq 'Public' }
+        if ($public) {
+            Write-Host "  - Note: this machine's network is 'Public', which the rule does not cover." -ForegroundColor Yellow
+            Write-Host "  -       For access from other machines re-run with -FirewallProfile Any" -ForegroundColor Yellow
+        }
+    }
 }
 
 Start-Service -Name $ServiceName
