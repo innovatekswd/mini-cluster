@@ -8,6 +8,7 @@
 [![License](https://img.shields.io/github/license/innovatekswd/mini-cluster)](https://github.com/innovatekswd/mini-cluster)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](https://github.com/innovatekswd/mini-cluster#-quick-start)
 [![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/innovatekswd/mini-cluster#-quick-start)
+[![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)](https://github.com/innovatekswd/mini-cluster#-quick-start)
 
 <br>
 
@@ -21,10 +22,13 @@
 
 ### One-command install. Open your browser. Done.
 
-**Linux:**
+**Linux and macOS (Apple Silicon or Intel):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.sh | bash
 ```
+On a Mac this installs a launchd daemon (`com.innovatek.minicluster`) that
+starts at boot and restarts after a crash; `MINICLUSTER_UNINSTALL=1` removes it
+and keeps your data.
 
 **Windows (PowerShell as Administrator):**
 ```powershell
@@ -39,7 +43,7 @@ install.bat -Port 9000 -Version 1.24.0
 
 > Open **http://localhost:2016** — you're in.
 
-| Customize | Linux | Windows |
+| Customize | Linux / macOS | Windows |
 |-----------|-------|---------|
 | Custom port | `MINICLUSTER_PORT=9000 curl ... \| bash` | `$env:MINICLUSTER_PORT="9000"; irm ... \| iex` |
 | Specific version | `MINICLUSTER_VERSION=1.0.20 curl ... \| bash` | `$env:MINICLUSTER_VERSION="1.0.20"; irm ... \| iex` |
@@ -108,7 +112,7 @@ MiniCluster is a **self-hosted** platform that gives you complete control over y
 | 📦 **Package Registry** | Build, publish, and deploy `.mcpkg` packages |
 | 🐳 **Docker Integration** | Container-type services with image, volume, and network management |
 | 🔐 **JWT Authentication** | Role-based access (Admin, Operator, Viewer) out of the box |
-| 🐧🪟 **Cross-Platform** | First-class Linux and Windows support |
+| 🐧🪟🍎 **Cross-Platform** | Linux (x86_64, ARM64), Windows and macOS |
 | 🪶 **Lightweight** | Single binary, SQLite storage, minimal resource footprint |
 
 ---
@@ -184,6 +188,8 @@ mc service list
 | 🐧 Linux (tar) amd64 | `minicluster-api-<version>-linux-amd64.tar.gz` | API server + CLI + config + systemd unit |
 | 🐧 Linux (tar) arm64 | `minicluster-api-<version>-linux-arm64.tar.gz` | API server + CLI + config + systemd unit |
 | 🪟 Windows | `minicluster-<version>-windows-amd64.zip` | API server + CLI + PowerShell installer |
+| 🍎 macOS Apple Silicon | `minicluster-api-<version>-darwin-arm64.tar.gz` | API server + CLI + config + launchd plist |
+| 🍎 macOS Intel | `minicluster-api-<version>-darwin-amd64.tar.gz` | API server + CLI + config + launchd plist |
 
 ### Direct Download URLs
 
@@ -201,6 +207,9 @@ https://github.com/innovatekswd/mini-cluster/releases/download/v<version>/minicl
 
 # Windows ZIP
 https://github.com/innovatekswd/mini-cluster/releases/download/v<version>/minicluster-<version>-windows-amd64.zip
+
+# macOS tarball (Apple Silicon; darwin-amd64 for Intel)
+https://github.com/innovatekswd/mini-cluster/releases/download/v<version>/minicluster-api-<version>-darwin-arm64.tar.gz
 
 # CLI (standalone)
 https://github.com/innovatekswd/mini-cluster/releases/download/v<version>/mc-linux-amd64

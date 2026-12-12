@@ -34,8 +34,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pick:
+    name: Pick version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            for d in $(ls -d releases/v*/ 2>/dev/null | sed -E 's#releases/v(.*)/#\1#' | sort -V -r); do
+              if [ -f "releases/v$d/minicluster-api-$d-darwin-arm64.tar.gz" ]; then V="$d"; break; fi
+            done
+          fi
+          if [ -z "$V" ]; then
+            for t in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --json tagName -q '.[].tagName'); do
+              if gh release view "$t" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -q "darwin-arm64"; then
+                V="${t#v}"; break
+              fi
+            done
+          fi
+          if [ -z "$V" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::No release has macOS packages."; exit 1
+            fi
+            echo "::notice::No release has macOS packages yet; nothing to test."
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
   smoke:
     name: ${{ matrix.label }}
+    needs: pick
+    if: needs.pick.outputs.version != ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -52,6 +86,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       LABEL: com.innovatek.minicluster
       PORT: "2016"
+      VERSION: ${{ needs.pick.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,35 +96,17 @@ jobs:
           uname -m
           sysctl -n hw.model machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_vmm_present || true
 
-      - name: Pick version and packages
+      - name: Fetch packages
         run: |
-          V="${{ inputs.version }}"
-          if [ -z "$V" ]; then
-            for d in $(ls -d releases/v*/ 2>/dev/null | sed -E 's#releases/v(.*)/#\1#' | sort -V -r); do
-              if [ -f "releases/v$d/minicluster-api-$d-darwin-${{ matrix.arch }}.tar.gz" ]; then V="$d"; break; fi
-            done
-          fi
-          if [ -z "$V" ]; then
-            for t in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --json tagName -q '.[].tagName'); do
-              if gh release view "$t" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -q "darwin-${{ matrix.arch }}"; then
-                V="${t#v}"; break
-              fi
-            done
-          fi
-          if [ -z "$V" ]; then
-            echo "::error::No release has macOS packages yet."
-            exit 1
-          fi
-          PKG="minicluster-api-$V-darwin-${{ matrix.arch }}.tar.gz"
-          if [ -f "releases/v$V/$PKG" ]; then
-            SRC="file://$PWD/releases/v$V"
+          PKG="minicluster-api-$VERSION-darwin-${{ matrix.arch }}.tar.gz"
+          if [ -f "releases/v$VERSION/$PKG" ]; then
+            SRC="file://$PWD/releases/v$VERSION"
           else
             mkdir -p pkgs
-            gh release download "v$V" --repo "$GITHUB_REPOSITORY" --pattern "$PKG" --dir pkgs
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$PKG" --dir pkgs
             SRC="file://$PWD/pkgs"
           fi
-          echo "Testing v$V from $SRC"
-          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Testing v$VERSION from $SRC"
           echo "MINICLUSTER_BASE_URL=$SRC" >> "$GITHUB_ENV"
 
       - name: Install
