@@ -209,10 +209,11 @@ mac_start() {
     return 1
 }
 
+# The config is root-only (0600: it holds the JWT secret), so read it as root.
 mac_config_port() {
     local cfg="${MAC_SUPPORT}/config.yaml"
-    if [ -f "$cfg" ]; then
-        sed -n -E 's/^port:[[:space:]]*([0-9]+).*/\1/p' "$cfg" | head -1
+    if sudo test -f "$cfg"; then
+        sudo sed -n -E 's/^port:[[:space:]]*([0-9]+).*/\1/p' "$cfg" | head -1
     fi
 }
 
@@ -243,6 +244,9 @@ install_macos() {
         echo "  → Resolving latest version..."
         VERSION=$(resolve_version)
     fi
+
+    echo "  → Administrator rights are needed for /usr/local and launchd."
+    sudo -v
 
     local existing_port
     existing_port=$(mac_config_port)
@@ -275,9 +279,6 @@ install_macos() {
         echo "Error: the package has no minicluster-api binary." >&2
         exit 1
     fi
-
-    echo "  → Administrator rights are needed for /usr/local and launchd."
-    sudo -v
 
     mac_stop
 

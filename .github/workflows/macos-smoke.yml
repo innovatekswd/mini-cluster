@@ -105,6 +105,13 @@ jobs:
       - name: Smoke test (metrics, virtualization, terminal)
         run: python3 .github/scripts/macos_smoke.py "$PORT"
 
+      - name: Open file descriptors stay low
+        run: |
+          pid=$(pgrep -f '^/usr/local/minicluster/minicluster-api')
+          n=$(sudo lsof -p "$pid" 2>/dev/null | wc -l | tr -d ' ')
+          echo "minicluster-api (pid $pid) has $n open files"
+          [ "$n" -lt 2000 ] || { echo "::error::$n open files — a watcher is leaking descriptors"; exit 1; }
+
       - name: Crash restart by launchd
         run: |
           old=$(pgrep -f '^/usr/local/minicluster/minicluster-api')
