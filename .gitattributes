@@ -1,3 +1,4 @@
 # cmd.exe needs CRLF in batch files (labels and goto misbehave with LF).
-*.bat text eol=crlf
-*.cmd text eol=crlf
+# -text stores them byte-for-byte, so raw downloads from GitHub keep CRLF too.
+*.bat -text
+*.cmd -text
