@@ -8,7 +8,8 @@ set -euo pipefail
 #
 # Usage:
 #   ./release.sh <version>                    # e.g. ./release.sh 1.0.0
-#   ./release.sh <version> --linux-only       # skip Windows build
+#   ./release.sh <version> --linux-only       # skip Windows and macOS builds
+#   ./release.sh <version> --no-darwin        # skip the macOS build
 #   ./release.sh <version> --no-build         # skip build, package existing artifacts
 #   ./release.sh <version> --no-publish       # commit packages, create no GitHub Release
 #   ./release.sh <version> --notes FILE       # release notes (default: auto-generated)
@@ -37,11 +38,12 @@ RELEASES_DIR="$SCRIPT_DIR/releases"
 VERSION="${1:-}"
 NO_BUILD=false
 LINUX_ONLY=false
+NO_DARWIN=false
 NO_PUBLISH=false
 NOTES_FILE=""
 
 if [ -z "$VERSION" ]; then
-    echo "Usage: $0 <version> [--no-build] [--linux-only] [--no-publish] [--notes FILE]"
+    echo "Usage: $0 <version> [--no-build] [--linux-only] [--no-darwin] [--no-publish] [--notes FILE]"
     echo "  e.g: $0 1.0.0"
     exit 1
 fi
@@ -51,6 +53,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --no-build)    NO_BUILD=true ;;
         --linux-only)  LINUX_ONLY=true ;;
+        --no-darwin)   NO_DARWIN=true ;;
         --no-publish)  NO_PUBLISH=true ;;
         --notes)       NOTES_FILE="${2:-}"; shift ;;
         *)             echo "Unknown option: $1"; exit 1 ;;
@@ -94,13 +97,21 @@ if ! $NO_BUILD; then
     echo "▸ Building packages for v${VERSION} ..."
     echo ""
 
+    # --arm64: Raspberry Pi, Ampere and Graviton hosts. The build always
+    # supported it; releases simply never asked for it.
     MINICLUSTER_VERSION="$VERSION" \
-        "$PROJECT_DIR/packaging/scripts/build-go-api-linux.sh" "$VERSION"
+        "$PROJECT_DIR/packaging/scripts/build-go-api-linux.sh" "$VERSION" --arm64
 
     if ! $LINUX_ONLY; then
         echo ""
         MINICLUSTER_VERSION="$VERSION" \
             "$PROJECT_DIR/packaging/scripts/build-go-api-windows.sh" "$VERSION"
+        if ! $NO_DARWIN; then
+            echo ""
+            # --no-ui: the Linux build has just embedded the UI.
+            MINICLUSTER_VERSION="$VERSION" \
+                "$PROJECT_DIR/packaging/scripts/build-go-api-darwin.sh" "$VERSION" --no-ui
+        fi
     fi
     echo ""
 fi
@@ -136,7 +147,16 @@ fi
 # Standalone CLI. The build already produces it with the right version stamped
 # in; this script used to leave it behind, so the README's own download table
 # pointed at a file no release contained.
-for f in "$BUILD_DIR"/mc-linux-amd64 "$BUILD_DIR"/mc-linux-arm64; do
+# macOS tarballs (Apple Silicon and Intel)
+for f in "$BUILD_DIR"/minicluster-api-${VERSION}-darwin-*.tar.gz; do
+    if [ -f "$f" ]; then
+        cp "$f" "$VERSION_DIR/"
+        echo "  + $(basename "$f")"
+    fi
+done
+
+for f in "$BUILD_DIR"/mc-linux-amd64 "$BUILD_DIR"/mc-linux-arm64 \
+         "$BUILD_DIR"/mc-darwin-arm64 "$BUILD_DIR"/mc-darwin-amd64; do
     if [ -f "$f" ]; then
         cp "$f" "$VERSION_DIR/"
         chmod +x "$VERSION_DIR/$(basename "$f")"

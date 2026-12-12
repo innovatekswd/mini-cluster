@@ -1,0 +1,149 @@
+# Installs a MiniCluster release on real Macs and checks it works:
+# launchd service, metrics, virtualization, terminal, crash restart, upgrade,
+# uninstall. Apple Silicon and Intel.
+#
+# Runs:
+#  - by hand (Actions → macOS smoke test → Run workflow), for any version;
+#  - when release.sh pushes a releases/v*/ commit, before the GitHub Release
+#    is published — that is when a failure is still cheap;
+#  - when the installer or this test changes.
+#
+# Packages come from releases/v<version>/ in this repo when committed there,
+# otherwise from the GitHub Release (drafts included), so a release can be
+# tested before anyone can install it.
+name: macOS smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to test, e.g. 1.25.0 (empty = newest with macOS packages)"
+        required: false
+  push:
+    paths:
+      - "install.sh"
+      - "releases/v*/**darwin*"
+      - ".github/workflows/macos-smoke.yml"
+      - ".github/scripts/macos_smoke.py"
+
+permissions:
+  contents: write # read draft releases' assets
+
+concurrency:
+  group: macos-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: Apple Silicon
+            arch: arm64
+          - os: macos-15-intel
+            label: Intel
+            arch: amd64
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: com.innovatek.minicluster
+      PORT: "2016"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n hw.model machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_vmm_present || true
+
+      - name: Pick version and packages
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            for d in $(ls -d releases/v*/ 2>/dev/null | sed -E 's#releases/v(.*)/#\1#' | sort -V -r); do
+              if [ -f "releases/v$d/minicluster-api-$d-darwin-${{ matrix.arch }}.tar.gz" ]; then V="$d"; break; fi
+            done
+          fi
+          if [ -z "$V" ]; then
+            for t in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --json tagName -q '.[].tagName'); do
+              if gh release view "$t" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -q "darwin-${{ matrix.arch }}"; then
+                V="${t#v}"; break
+              fi
+            done
+          fi
+          if [ -z "$V" ]; then
+            echo "::error::No release has macOS packages yet."
+            exit 1
+          fi
+          PKG="minicluster-api-$V-darwin-${{ matrix.arch }}.tar.gz"
+          if [ -f "releases/v$V/$PKG" ]; then
+            SRC="file://$PWD/releases/v$V"
+          else
+            mkdir -p pkgs
+            gh release download "v$V" --repo "$GITHUB_REPOSITORY" --pattern "$PKG" --dir pkgs
+            SRC="file://$PWD/pkgs"
+          fi
+          echo "Testing v$V from $SRC"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "MINICLUSTER_BASE_URL=$SRC" >> "$GITHUB_ENV"
+
+      - name: Install
+        run: MINICLUSTER_VERSION="$VERSION" bash install.sh
+
+      - name: launchd job is running
+        run: |
+          sudo launchctl print "system/$LABEL" | grep -E "state =|pid =|last exit"
+          sudo launchctl print "system/$LABEL" | grep -q "state = running"
+          ls -l /usr/local/minicluster "/Library/Application Support/MiniCluster" /Library/LaunchDaemons/$LABEL.plist
+          codesign -dv /usr/local/minicluster/minicluster-api 2>&1 | grep -E "Signature|Identifier" || true
+
+      - name: Smoke test (metrics, virtualization, terminal)
+        run: python3 .github/scripts/macos_smoke.py "$PORT"
+
+      - name: Crash restart by launchd
+        run: |
+          old=$(pgrep -f '^/usr/local/minicluster/minicluster-api')
+          echo "killing pid $old"
+          sudo kill -9 "$old"
+          for i in $(seq 1 60); do
+            new=$(pgrep -f '^/usr/local/minicluster/minicluster-api' || true)
+            if [ -n "$new" ] && [ "$new" != "$old" ] && curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/health"; then
+              echo "restarted as pid $new after ${i}s"; exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::launchd did not restart MiniCluster"; exit 1
+
+      - name: Upgrade in place keeps config
+        run: |
+          CFG="/Library/Application Support/MiniCluster/config.yaml"
+          before=$(sudo shasum "$CFG")
+          MINICLUSTER_VERSION="$VERSION" bash install.sh
+          after=$(sudo shasum "$CFG")
+          [ "$before" = "$after" ] || { echo "::error::config changed on upgrade"; exit 1; }
+          curl -fsS "http://127.0.0.1:$PORT/api/health"; echo
+
+      - name: Log is written
+        run: |
+          sudo test -s /Library/Logs/MiniCluster/minicluster-api.log
+          sudo tail -5 /Library/Logs/MiniCluster/minicluster-api.log
+
+      - name: Uninstall keeps data
+        run: |
+          MINICLUSTER_UNINSTALL=1 bash install.sh
+          if sudo launchctl print "system/$LABEL" >/dev/null 2>&1; then echo "::error::job still loaded"; exit 1; fi
+          if [ -e /usr/local/minicluster ]; then echo "::error::binaries left behind"; exit 1; fi
+          if curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/health"; then echo "::error::still answering"; exit 1; fi
+          sudo test -f "/Library/Application Support/MiniCluster/config.yaml"
+          echo "uninstalled; data kept"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo launchctl print "system/$LABEL" 2>&1 | head -40 || true
+          sudo tail -100 /Library/Logs/MiniCluster/minicluster-api.log 2>/dev/null || true
