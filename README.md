@@ -31,6 +31,12 @@ curl -fsSL https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/inst
 irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1 | iex
 ```
 
+**Windows (Command Prompt, or double-click):** download [`install.bat`](https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.bat) and run it. It asks for Administrator rights and needs no execution-policy change.
+```bat
+install.bat
+install.bat -Port 9000 -Version 1.24.0
+```
+
 > Open **http://localhost:2016** — you're in.
 
 | Customize | Linux | Windows |
@@ -246,21 +252,23 @@ sudo cp minicluster-api mc /usr/local/bin/
 
 1. Download `minicluster-<version>-windows-amd64.zip`
 2. Extract the ZIP
-3. Right-click PowerShell → **Run as Administrator**
+3. Double-click **`install.bat`** (it asks for Administrator rights), or from PowerShell as Administrator:
 
 ```powershell
 cd minicluster-<version>-windows-amd64
-.\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Installer parameters:
+Installer parameters work with both `install.bat` and `install.ps1`:
 
-```powershell
-.\install.ps1 -Port 9000                        # custom port
-.\install.ps1 -InstallDir "C:\mc"               # custom install path
-.\install.ps1 -DataDir "D:\mc-data"             # custom data directory
-.\install.ps1 -Uninstall                        # remove
+```bat
+install.bat -Port 9000                        & rem custom port
+install.bat -InstallDir "C:\mc"               & rem custom install path
+install.bat -DataDir "D:\mc-data"             & rem custom data directory
+uninstall.bat                                 & rem remove (data is kept)
 ```
+
+Re-running either one upgrades in place. MiniCluster runs as the `MiniCluster` Windows service, restarts itself if it crashes, and logs to `%ProgramData%\MiniCluster\logs\minicluster-api.log`.
 
 **After install:**
 
@@ -995,9 +1003,13 @@ sudo rm -rf /var/lib/minicluster
 
 ### Windows
 
+```bat
+uninstall.bat            & rem from the extracted ZIP, or: install.bat -Uninstall
+```
+
 ```powershell
-# Run as Administrator
-.\install.ps1 -Uninstall
+# PowerShell as Administrator
+$env:MINICLUSTER_UNINSTALL = "1"; irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1 | iex
 ```
 
 ---
@@ -1011,7 +1023,8 @@ sudo rm -rf /var/lib/minicluster
 | `mc: command not found` | Ensure install directory is in `$PATH` |
 | Authentication errors | Re-login: `mc login --server http://localhost:2016` |
 | Permission denied on logs | Use `sudo journalctl -u minicluster -f` |
-| Windows: script not allowed | Run `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` first |
+| Windows: script not allowed | Use `install.bat`, or `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+| Windows: service won't start | Read `%ProgramData%\MiniCluster\logs\minicluster-api.log` |
 
 ### Viewing Logs
 
