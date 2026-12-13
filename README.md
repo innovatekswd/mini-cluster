@@ -4,7 +4,7 @@
 
 **The lightweight platform to deploy, manage, and monitor all your processes — from a beautiful web dashboard or CLI.**
 
-[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.24.0)](https://github.com/innovatekswd/mini-cluster/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.25.0)](https://github.com/innovatekswd/mini-cluster/releases/latest)
 [![License](https://img.shields.io/github/license/innovatekswd/mini-cluster)](https://github.com/innovatekswd/mini-cluster)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](https://github.com/innovatekswd/mini-cluster#-quick-start)
 [![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/innovatekswd/mini-cluster#-quick-start)
@@ -44,7 +44,7 @@ irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1
 **Windows (Command Prompt, or double-click):** download [`install.bat`](https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.bat) and run it. It asks for Administrator rights and needs no execution-policy change.
 ```bat
 install.bat
-install.bat -Port 9000 -Version 1.24.0
+install.bat -Port 9000 -Version 1.25.0
 ```
 
 > Open **http://localhost:2016** — you're in.
@@ -178,14 +178,14 @@ mc service list
 
 ## 📦 Downloads
 
-### Quick Download — v1.24.0
+### Quick Download — v1.25.0
 
 | Platform | Download |
 |----------|----------|
-| 🐧 Linux (.deb) | [minicluster_1.24.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.24.0/minicluster_1.24.0_amd64.deb) |
-| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.24.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.24.0/minicluster-api-1.24.0-linux-amd64.tar.gz) |
-| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.24.0/mc-linux-amd64) |
-| 🪟 Windows (.zip) | [minicluster-1.24.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.24.0/minicluster-1.24.0-windows-amd64.zip) |
+| 🐧 Linux (.deb) | [minicluster_1.25.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster_1.25.0_amd64.deb) |
+| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.25.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-api-1.25.0-linux-amd64.tar.gz) |
+| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/mc-linux-amd64) |
+| 🪟 Windows (.zip) | [minicluster-1.25.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-1.25.0-windows-amd64.zip) |
 
 > 📂 **Browse all releases** on the [GitHub Releases page](https://github.com/innovatekswd/mini-cluster/releases).
 
@@ -479,7 +479,7 @@ mc login
 mc login --username admin
 
 # Login to a specific server
-mc login --server http://1.24.068.1.100:2016
+mc login --server http://1.25.068.1.100:2016
 
 # Use an existing JWT token directly
 mc login --token eyJhbGciOiJIUzI1NiIsInR5cCI6...
@@ -823,7 +823,7 @@ mc registry versions my-package
 
 # Show details of a specific version
 mc registry show my-package
-mc registry show my-package@1.24.0
+mc registry show my-package@1.25.0
 
 # Search packages by keyword
 mc registry search "web server"
@@ -832,7 +832,7 @@ mc registry search "web server"
 mc install my-package
 
 # Install a specific version
-mc install my-package@1.24.0
+mc install my-package@1.25.0
 
 # List installed packages
 mc registry installs
@@ -901,7 +901,7 @@ mc package push ./my-package
 
 # Inspect a .mcpkg file — show components and required env vars
 mc inspect my-package-1.0.0.mcpkg
-mc inspect my-package@1.24.0          # inspect from registry
+mc inspect my-package@1.25.0          # inspect from registry
 ```
 
 ### Output Formats
