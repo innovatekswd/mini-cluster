@@ -12,8 +12,11 @@ set -euo pipefail
 #                                upgrade the existing config keeps its port
 #                                unless this is set)
 #   MINICLUSTER_NO_SERVICE=1     skip service setup (systemd / launchd)
-#   MINICLUSTER_UNINSTALL=1      macOS: remove MiniCluster, keep its data
-#   MINICLUSTER_PURGE=1          macOS, with UNINSTALL: remove the data too
+#   MINICLUSTER_NO_FIREWALL=1    Linux: leave an active firewalld / ufw alone
+#                                (by default the port is opened in it)
+#   MINICLUSTER_UNINSTALL=1      remove MiniCluster, keep its data (Linux:
+#                                tarball installs; .deb installs use apt)
+#   MINICLUSTER_PURGE=1          with UNINSTALL: remove data and config too
 #   MINICLUSTER_BASE_URL=...     download packages from here instead of the
 #                                GitHub Release (a URL or file:///dir), e.g.
 #                                to test a release before publishing it
@@ -28,6 +31,7 @@ VERSION="${MINICLUSTER_VERSION:-latest}"
 PORT="${MINICLUSTER_PORT:-2016}"
 PORT_SET="${MINICLUSTER_PORT:+yes}"
 NO_SERVICE="${MINICLUSTER_NO_SERVICE:-}"
+NO_FIREWALL="${MINICLUSTER_NO_FIREWALL:-}"
 UNINSTALL="${MINICLUSTER_UNINSTALL:-}"
 PURGE="${MINICLUSTER_PURGE:-}"
 BASE_URL_OVERRIDE="${MINICLUSTER_BASE_URL:-}"
@@ -85,6 +89,142 @@ package_base_url() {
 }
 
 # ══ Linux ═════════════════════════════════════════════════════════════════════
+
+# Tarball layout. The unit and paths must stay in step with
+# packaging/debian-go/minicluster.service in the main repo.
+LINUX_PREFIX="/opt/minicluster"
+LINUX_UNIT="/etc/systemd/system/minicluster.service"
+LINUX_DATA="/var/lib/minicluster"
+LINUX_ETC="/etc/minicluster"
+# MiniCluster's firewall rule: a firewalld service, or ufw rules carrying this
+# comment. The server moves it when the port changes in Settings, so the
+# names must match internal/netserve/firewall_linux.go.
+FIREWALLD_SERVICE="minicluster"
+UFW_COMMENT="MiniCluster API"
+
+# The config the server reads: the working directory (/opt/minicluster) is
+# searched before /etc/minicluster, so a hand-made one there wins.
+linux_config_file() {
+    if sudo test -f "${LINUX_PREFIX}/config.yaml"; then
+        echo "${LINUX_PREFIX}/config.yaml"
+    else
+        echo "${LINUX_ETC}/config.yaml"
+    fi
+}
+
+linux_config_port() {
+    local cfg
+    cfg=$(linux_config_file)
+    if sudo test -f "$cfg"; then
+        sudo sed -n -E 's/^port:[[:space:]]*([0-9]+).*/\1/p' "$cfg" | head -1
+    fi
+}
+
+firewalld_running() {
+    command -v firewall-cmd >/dev/null 2>&1 && [ "$(sudo firewall-cmd --state 2>/dev/null)" = "running" ]
+}
+
+ufw_active() {
+    command -v ufw >/dev/null 2>&1 && sudo ufw status 2>/dev/null | grep -q "Status: active"
+}
+
+# Open the port in an active firewall. An inactive one is left off.
+linux_firewall_allow() {
+    local port="$1"
+    if [ -n "$NO_FIREWALL" ]; then
+        return 0
+    fi
+    if firewalld_running; then
+        local fc="sudo firewall-cmd -q --permanent" zone
+        if ! sudo firewall-cmd --permanent --info-service="$FIREWALLD_SERVICE" >/dev/null 2>&1; then
+            $fc --new-service="$FIREWALLD_SERVICE"
+            $fc --service="$FIREWALLD_SERVICE" --set-short="MiniCluster"
+            $fc --service="$FIREWALLD_SERVICE" --set-description="MiniCluster web UI and API. Settings > Network & HTTPS moves its port."
+        fi
+        if ! sudo firewall-cmd --permanent --service="$FIREWALLD_SERVICE" --query-port="${port}/tcp" >/dev/null 2>&1; then
+            $fc --service="$FIREWALLD_SERVICE" --add-port="${port}/tcp"
+        fi
+        zone=$(sudo firewall-cmd --get-default-zone)
+        if ! sudo firewall-cmd --permanent --zone="$zone" --query-service="$FIREWALLD_SERVICE" >/dev/null 2>&1; then
+            $fc --zone="$zone" --add-service="$FIREWALLD_SERVICE"
+        fi
+        sudo firewall-cmd -q --reload
+        echo "  → firewalld: TCP ${port} allowed (service '${FIREWALLD_SERVICE}', zone ${zone})"
+    elif ufw_active; then
+        sudo ufw allow "${port}/tcp" comment "$UFW_COMMENT" >/dev/null
+        echo "  → ufw: TCP ${port} allowed (rule '${UFW_COMMENT}')"
+    fi
+}
+
+# Take one port out of MiniCluster's rule, e.g. the old one after a port
+# change. Only MiniCluster's own rule is touched, and never emptied.
+linux_firewall_remove_port() {
+    local port="$1"
+    if [ -n "$NO_FIREWALL" ]; then
+        return 0
+    fi
+    if firewalld_running &&
+       sudo firewall-cmd --permanent --service="$FIREWALLD_SERVICE" --query-port="${port}/tcp" >/dev/null 2>&1; then
+        if [ "$(sudo firewall-cmd --permanent --service="$FIREWALLD_SERVICE" --get-ports | wc -w)" -gt 1 ]; then
+            sudo firewall-cmd -q --permanent --service="$FIREWALLD_SERVICE" --remove-port="${port}/tcp"
+            sudo firewall-cmd -q --reload
+            echo "  → firewalld: TCP ${port} no longer allowed"
+        fi
+    elif ufw_active && sudo ufw status | grep -v "(v6)" | grep -q "^${port}/tcp .*# ${UFW_COMMENT}\$"; then
+        if [ "$(sudo ufw status | grep -v "(v6)" | grep -c "# ${UFW_COMMENT}\$")" -gt 1 ]; then
+            sudo ufw delete allow "${port}/tcp" >/dev/null
+            echo "  → ufw: TCP ${port} no longer allowed"
+        fi
+    fi
+}
+
+linux_firewall_remove() {
+    if firewalld_running && sudo firewall-cmd --permanent --info-service="$FIREWALLD_SERVICE" >/dev/null 2>&1; then
+        local zone
+        for zone in $(sudo firewall-cmd --get-zones); do
+            if sudo firewall-cmd --permanent --zone="$zone" --query-service="$FIREWALLD_SERVICE" >/dev/null 2>&1; then
+                sudo firewall-cmd -q --permanent --zone="$zone" --remove-service="$FIREWALLD_SERVICE"
+            fi
+        done
+        sudo firewall-cmd -q --permanent --delete-service="$FIREWALLD_SERVICE"
+        sudo firewall-cmd -q --reload
+        echo "  → Removed the '${FIREWALLD_SERVICE}' firewalld service"
+    fi
+    if ufw_active; then
+        local rule
+        for rule in $(sudo ufw status | grep "# ${UFW_COMMENT}\$" | grep -v "(v6)" | awk '{print $1}' | sort -u); do
+            sudo ufw delete allow "$rule" >/dev/null
+            echo "  → Removed ufw rule ${rule}"
+        done
+    fi
+}
+
+# Start (or restart) the unit and wait until it answers. The service may be
+# on HTTPS already (Settings > Network & HTTPS); plain HTTP from this machine
+# is still answered unless loopback rescue was turned off, so try both.
+linux_start() {
+    local port="$1" i
+    sudo systemctl daemon-reload
+    sudo systemctl enable -q minicluster
+    sudo systemctl restart minicluster
+    for i in $(seq 1 60); do
+        if curl -fsS -o /dev/null "http://127.0.0.1:${port}/api/health" 2>/dev/null ||
+           curl -kfsS -o /dev/null "https://127.0.0.1:${port}/api/health" 2>/dev/null; then
+            echo "  ✓ Service running and healthy"
+            return 0
+        fi
+        sleep 1
+    done
+    if systemctl is-active -q minicluster; then
+        echo "  ! The service is running but did not answer on port ${port} within 60s." >&2
+        echo "    Check the port in $(linux_config_file):  sudo journalctl -u minicluster" >&2
+        return 0
+    fi
+    echo "  ✗ The service failed to start. Last log lines:" >&2
+    sudo journalctl -u minicluster -n 20 --no-pager >&2 || true
+    return 1
+}
+
 install_linux() {
     local arch
     arch=$(detect_arch)
@@ -93,6 +233,13 @@ install_linux() {
         echo "  → Resolving latest version..."
         VERSION=$(resolve_version)
     fi
+
+    local existing_port
+    existing_port=$(linux_config_port)
+    if [ -z "$PORT_SET" ] && [ -n "$existing_port" ]; then
+        PORT="$existing_port"
+    fi
+
     echo "  Version : $VERSION"
     echo "  Arch    : $arch"
     echo "  Port    : $PORT"
@@ -100,63 +247,114 @@ install_linux() {
 
     local base_url
     base_url=$(package_base_url)
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    # shellcheck disable=SC2064
+    trap "rm -rf '$tmpdir'" EXIT
 
     # ── Prefer .deb on Debian/Ubuntu ─────────────────────────────────────────
     if command -v dpkg &>/dev/null && [ "$arch" = "amd64" ]; then
         local deb="minicluster_${VERSION}_amd64.deb"
-        local url="${base_url}/${deb}"
-        local tmp
-        tmp=$(mktemp)
-
         echo "  → Downloading $deb ..."
-        curl -fsSL "$url" -o "$tmp"
+        curl -fsSL "${base_url}/${deb}" -o "${tmpdir}/${deb}"
 
         echo "  → Installing .deb ..."
-        sudo dpkg -i "$tmp"
-        rm -f "$tmp"
+        sudo dpkg -i "${tmpdir}/${deb}"
 
-        if [ "$PORT" != "2016" ]; then
-            sudo sed -i "s/^port:.*/port: $PORT/" /etc/minicluster/config.yaml 2>/dev/null || true
+        if [ -n "$PORT_SET" ]; then
+            sudo sed -i -E "s/^port:.*/port: ${PORT}/" /etc/minicluster/config.yaml 2>/dev/null || true
         fi
 
-    # ── Fallback: tar.gz for non-debian or arm64 ─────────────────────────────
+    # ── Tarball: RPM distributions (Fedora, RHEL, Alma, Rocky…) and arm64 ────
     else
         local tarball="minicluster-api-${VERSION}-linux-${arch}.tar.gz"
-        local url="${base_url}/${tarball}"
-        local tmpdir
-        tmpdir=$(mktemp -d)
-
         echo "  → Downloading $tarball ..."
-        curl -fsSL "$url" -o "${tmpdir}/${tarball}"
+        curl -fsSL "${base_url}/${tarball}" -o "${tmpdir}/${tarball}"
+        mkdir -p "${tmpdir}/pkg"
+        tar -xzf "${tmpdir}/${tarball}" -C "${tmpdir}/pkg" --strip-components=1
+        if [ ! -x "${tmpdir}/pkg/minicluster-api" ]; then
+            rm -rf "${tmpdir}/pkg" && mkdir -p "${tmpdir}/pkg"
+            tar -xzf "${tmpdir}/${tarball}" -C "${tmpdir}/pkg"
+        fi
+        if [ ! -x "${tmpdir}/pkg/minicluster-api" ]; then
+            echo "Error: the package has no minicluster-api binary." >&2
+            exit 1
+        fi
 
-        echo "  → Extracting..."
-        tar -xzf "${tmpdir}/${tarball}" -C "${tmpdir}" --strip-components=1 || \
-            tar -xzf "${tmpdir}/${tarball}" -C "${tmpdir}"
+        if systemctl is-active -q minicluster 2>/dev/null; then
+            echo "  → Stopping the running service ..."
+            sudo systemctl stop minicluster
+        fi
 
-        echo "  → Installing to /opt/minicluster ..."
-        sudo mkdir -p /opt/minicluster
-        sudo cp -r "${tmpdir}"/* /opt/minicluster/
-        sudo ln -sf /opt/minicluster/minicluster-api /usr/bin/minicluster-api
-        rm -rf "$tmpdir"
+        echo "  → Installing to ${LINUX_PREFIX} ..."
+        sudo mkdir -p "$LINUX_PREFIX" "$LINUX_ETC"
+        # Copy beside, then rename: an interrupted copy never leaves a half
+        # written binary at the path systemd starts. Copying (not moving) from
+        # the temp dir also gives the files /opt's SELinux label.
+        local f
+        for f in minicluster-api mc; do
+            if [ -f "${tmpdir}/pkg/${f}" ]; then
+                sudo cp "${tmpdir}/pkg/${f}" "${LINUX_PREFIX}/.${f}.new"
+                sudo chmod 0755 "${LINUX_PREFIX}/.${f}.new"
+                sudo mv -f "${LINUX_PREFIX}/.${f}.new" "${LINUX_PREFIX}/${f}"
+            fi
+        done
+        for f in config.yaml.example README.txt minicluster.service; do
+            if [ -f "${tmpdir}/pkg/${f}" ]; then
+                sudo cp "${tmpdir}/pkg/${f}" "${LINUX_PREFIX}/${f}"
+            fi
+        done
+        # Earlier installers left the downloaded tarball here.
+        sudo rm -f "${LINUX_PREFIX}"/minicluster-api-*.tar.gz
+        sudo ln -sf "${LINUX_PREFIX}/minicluster-api" /usr/bin/minicluster-api
 
-        if [ "$PORT" != "2016" ]; then
-            sudo mkdir -p /etc/minicluster
-            echo "port: $PORT" | sudo tee /etc/minicluster/config.yaml >/dev/null
+        # ── Config: keep an existing one; an explicit port still applies ──────
+        local cfg
+        cfg=$(linux_config_file)
+        if ! sudo test -f "$cfg"; then
+            sed -E "s/^port:.*/port: ${PORT}/" "${tmpdir}/pkg/config.yaml.example" > "${tmpdir}/config.yaml"
+            sudo cp "${tmpdir}/config.yaml" "$cfg"
+            sudo chmod 0600 "$cfg"
+            echo "  → Wrote $cfg"
+        elif [ -n "$PORT_SET" ]; then
+            sudo sed -i -E "s/^port:.*/port: ${PORT}/" "$cfg"
+            echo "  → Set port ${PORT} in existing $cfg"
+        else
+            echo "  → Keeping existing $cfg"
+        fi
+
+        # ── systemd unit ─────────────────────────────────────────────────────
+        if [ -z "$NO_SERVICE" ] && command -v systemctl &>/dev/null; then
+            if [ ! -f "${tmpdir}/pkg/minicluster.service" ]; then
+                echo "Error: the package has no minicluster.service unit." >&2
+                exit 1
+            fi
+            sudo cp "${tmpdir}/pkg/minicluster.service" "$LINUX_UNIT"
+            sudo chmod 0644 "$LINUX_UNIT"
+            if command -v restorecon >/dev/null 2>&1; then
+                sudo restorecon -R "$LINUX_PREFIX" "$LINUX_UNIT" 2>/dev/null || true
+            fi
         fi
     fi
 
-    # ── Systemd service ───────────────────────────────────────────────────────
+    linux_firewall_allow "$PORT"
+    if [ -n "$existing_port" ] && [ "$existing_port" != "$PORT" ]; then
+        linux_firewall_remove_port "$existing_port"
+    fi
+
+    local ok=yes
     if [ -z "$NO_SERVICE" ] && command -v systemctl &>/dev/null; then
-        echo "  → Enabling systemd service..."
-        sudo systemctl daemon-reload 2>/dev/null || true
-        sudo systemctl enable minicluster 2>/dev/null || true
-        sudo systemctl start minicluster 2>/dev/null || true
-        echo "  ✓ Service enabled and started"
+        echo "  → Starting the systemd service ..."
+        linux_start "$PORT" || ok=""
     fi
 
     echo ""
     echo "  ═══════════════════════════════════════════"
-    echo "  ✓ MiniCluster v${VERSION} installed!"
+    if [ -n "$ok" ]; then
+        echo "  ✓ MiniCluster v${VERSION} installed!"
+    else
+        echo "  ✗ MiniCluster v${VERSION} is installed but not running (see above)."
+    fi
     echo ""
     echo "  Open: http://localhost:${PORT}"
     echo "  Login: admin / admin"
@@ -165,9 +363,44 @@ install_linux() {
         echo "  Manage service:"
         echo "    sudo systemctl status minicluster"
         echo "    sudo systemctl restart minicluster"
+        echo "    sudo journalctl -u minicluster"
         echo ""
     fi
     echo "  ═══════════════════════════════════════════"
+    echo ""
+    [ -n "$ok" ]
+}
+
+uninstall_linux() {
+    if command -v dpkg >/dev/null 2>&1 && dpkg -s minicluster >/dev/null 2>&1; then
+        echo "MiniCluster was installed as a .deb: remove it with  sudo apt remove minicluster" >&2
+        exit 1
+    fi
+    echo "  → Uninstalling MiniCluster ..."
+    # Not `sudo -v`: it asks for a password even where every rule is NOPASSWD.
+    sudo true
+    if [ -f "$LINUX_UNIT" ]; then
+        sudo systemctl disable -q --now minicluster 2>/dev/null || true
+        sudo rm -f "$LINUX_UNIT"
+        sudo systemctl daemon-reload
+    fi
+    linux_firewall_remove
+    if [ "$(readlink /usr/bin/minicluster-api 2>/dev/null || true)" = "${LINUX_PREFIX}/minicluster-api" ]; then
+        sudo rm -f /usr/bin/minicluster-api
+    fi
+    if [ -n "$PURGE" ]; then
+        sudo rm -rf "$LINUX_PREFIX" "$LINUX_DATA" "$LINUX_ETC"
+        echo "  ✓ Removed, including data and config"
+    else
+        # Keep a config living in /opt (it holds the JWT secret) next to the data.
+        if sudo test -f "${LINUX_PREFIX}/config.yaml" && ! sudo test -f "${LINUX_ETC}/config.yaml"; then
+            sudo mkdir -p "$LINUX_ETC"
+            sudo cp -p "${LINUX_PREFIX}/config.yaml" "${LINUX_ETC}/config.yaml"
+        fi
+        sudo rm -rf "$LINUX_PREFIX"
+        echo "  ✓ Removed. Kept: ${LINUX_DATA} (data) and ${LINUX_ETC} (config)"
+        echo "    (MINICLUSTER_UNINSTALL=1 MINICLUSTER_PURGE=1 removes them too)"
+    fi
     echo ""
 }
 
@@ -374,10 +607,10 @@ main() {
     case "$(uname -s)" in
         Linux)
             if [ -n "$UNINSTALL" ]; then
-                echo "On Linux, remove the package: sudo apt remove minicluster" >&2
-                exit 1
+                uninstall_linux
+            else
+                install_linux
             fi
-            install_linux
             ;;
         Darwin)
             if [ -n "$UNINSTALL" ]; then
