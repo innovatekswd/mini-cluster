@@ -26,9 +26,15 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.sh | bash
 ```
-On a Mac this installs a launchd daemon (`com.innovatek.minicluster`) that
-starts at boot and restarts after a crash; `MINICLUSTER_UNINSTALL=1` removes it
-and keeps your data.
+On Linux this installs a systemd service (a `.deb` on Debian and Ubuntu, a
+tarball under `/opt/minicluster` on Fedora, RHEL, Alma, Rocky and others). If
+firewalld or ufw is active, the port is opened with a rule named MiniCluster,
+which **Settings → Network & HTTPS** keeps in step when you change the port.
+On a Mac it installs a launchd daemon (`com.innovatek.minicluster`) that
+starts at boot and restarts after a crash.
+
+> macOS and Linux ARM64 packages are published from **v1.25.0** on. Until that
+> release is out, the installer covers Linux x86_64 and Windows.
 
 **Windows (PowerShell as Administrator):**
 ```powershell
@@ -47,6 +53,9 @@ install.bat -Port 9000 -Version 1.24.0
 |-----------|-------|---------|
 | Custom port | `MINICLUSTER_PORT=9000 curl ... \| bash` | `$env:MINICLUSTER_PORT="9000"; irm ... \| iex` |
 | Specific version | `MINICLUSTER_VERSION=1.0.20 curl ... \| bash` | `$env:MINICLUSTER_VERSION="1.0.20"; irm ... \| iex` |
+| Leave the firewall alone | `MINICLUSTER_NO_FIREWALL=1 curl ... \| bash` | `$env:MINICLUSTER_FIREWALL_PROFILE="None"; irm ... \| iex` |
+| Uninstall (keeps data) | `MINICLUSTER_UNINSTALL=1 curl ... \| bash` (`.deb`: `sudo apt remove minicluster`) | — |
+| Uninstall with data | `MINICLUSTER_UNINSTALL=1 MINICLUSTER_PURGE=1 curl ... \| bash` | — |
 
 ---
 

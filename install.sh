@@ -377,7 +377,9 @@ uninstall_linux() {
         exit 1
     fi
     echo "  → Uninstalling MiniCluster ..."
-    # Not `sudo -v`: it asks for a password even where every rule is NOPASSWD.
+    # Not `sudo -v`: with sudo's default "verifypw all" it asks for a password
+    # even where the user's own rule is NOPASSWD. `sudo true` asks only when a
+    # command would.
     sudo true
     if [ -f "$LINUX_UNIT" ]; then
         sudo systemctl disable -q --now minicluster 2>/dev/null || true
@@ -452,7 +454,7 @@ mac_config_port() {
 
 uninstall_macos() {
     echo "  → Uninstalling MiniCluster ..."
-    sudo -v
+    sudo true
     mac_stop
     sudo rm -f "$MAC_PLIST" "$MAC_NEWSYSLOG"
     sudo rm -rf "$MAC_PREFIX"
@@ -479,7 +481,7 @@ install_macos() {
     fi
 
     echo "  → Administrator rights are needed for /usr/local and launchd."
-    sudo -v
+    sudo true
 
     local existing_port
     existing_port=$(mac_config_port)
