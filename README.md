@@ -33,9 +33,6 @@ which **Settings → Network & HTTPS** keeps in step when you change the port.
 On a Mac it installs a launchd daemon (`com.innovatek.minicluster`) that
 starts at boot and restarts after a crash.
 
-> macOS and Linux ARM64 packages are published from **v1.25.0** on. Until that
-> release is out, the installer covers Linux x86_64 and Windows.
-
 **Windows (PowerShell as Administrator):**
 ```powershell
 irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1 | iex
@@ -185,6 +182,9 @@ mc service list
 | 🐧 Linux (.deb) | [minicluster_1.25.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster_1.25.0_amd64.deb) |
 | 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.25.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-api-1.25.0-linux-amd64.tar.gz) |
 | 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/mc-linux-amd64) |
+| 🐧 Linux (.tar.gz arm64) | [minicluster-api-1.25.0-linux-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-api-1.25.0-linux-arm64.tar.gz) |
+| 🍎 macOS (Apple Silicon) | [minicluster-api-1.25.0-darwin-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-api-1.25.0-darwin-arm64.tar.gz) |
+| 🍎 macOS (Intel) | [minicluster-api-1.25.0-darwin-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-api-1.25.0-darwin-amd64.tar.gz) |
 | 🪟 Windows (.zip) | [minicluster-1.25.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.25.0/minicluster-1.25.0-windows-amd64.zip) |
 
 > 📂 **Browse all releases** on the [GitHub Releases page](https://github.com/innovatekswd/mini-cluster/releases).
@@ -479,7 +479,7 @@ mc login
 mc login --username admin
 
 # Login to a specific server
-mc login --server http://1.25.068.1.100:2016
+mc login --server http://192.168.1.100:2016
 
 # Use an existing JWT token directly
 mc login --token eyJhbGciOiJIUzI1NiIsInR5cCI6...
@@ -823,7 +823,7 @@ mc registry versions my-package
 
 # Show details of a specific version
 mc registry show my-package
-mc registry show my-package@1.25.0
+mc registry show my-package@2.3.1
 
 # Search packages by keyword
 mc registry search "web server"
@@ -832,7 +832,7 @@ mc registry search "web server"
 mc install my-package
 
 # Install a specific version
-mc install my-package@1.25.0
+mc install my-package@2.3.1
 
 # List installed packages
 mc registry installs
@@ -901,7 +901,7 @@ mc package push ./my-package
 
 # Inspect a .mcpkg file — show components and required env vars
 mc inspect my-package-1.0.0.mcpkg
-mc inspect my-package@1.25.0          # inspect from registry
+mc inspect my-package@2.3.1          # inspect from registry
 ```
 
 ### Output Formats
