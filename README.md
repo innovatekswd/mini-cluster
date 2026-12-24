@@ -402,7 +402,7 @@ server {
         proxy_set_header Upgrade    $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
 
-        proxy_set_header Host              $host;
+        proxy_set_header Host              $http_host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -443,7 +443,7 @@ location / {
     proxy_set_header Upgrade    $http_upgrade;
     proxy_set_header Connection $http_connection;   # no map required
 
-    proxy_set_header Host              $host;
+    proxy_set_header Host              $http_host;
     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
@@ -460,6 +460,50 @@ requests, while this one forwards whatever the client sent.
 Serve the dashboard over `https://` and the browser automatically uses `wss://`
 for the sockets — no extra configuration. Just keep `X-Forwarded-Proto $scheme`
 so MiniCluster generates correct links.
+
+If people reach nginx on a port other than 443 or 80 (for example
+`https://ops.example.com:8443`), use `proxy_set_header Host $http_host;`
+instead of `$host`. `$host` drops the port, and the terminal and live logs
+then fail the WebSocket origin check, which compares the browser's origin with
+the host it asked for.
+
+#### Under a path (`example.com/minicluster/`)
+
+To share a site with other applications, serve MiniCluster under a path
+prefix. Set it in **Settings → Network & HTTPS → Base path**, or in
+`config.yaml`, then restart MiniCluster:
+
+```yaml
+server:
+  base_path: /minicluster
+```
+
+Then forward that path, **with the prefix kept**:
+
+```nginx
+location /minicluster/ {
+    proxy_pass http://127.0.0.1:2016;     # no "/" or other URI after the address
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host              $http_host;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 3600s;
+    proxy_buffering off;
+    client_max_body_size 0;
+}
+```
+
+- **Keep the prefix.** `proxy_pass http://127.0.0.1:2016/;` (with a trailing
+  `/`) strips it, and page links break. In Caddy use `handle /minicluster/*`,
+  not `handle_path`. In IIS, rewrite to `http://127.0.0.1:2016/{R:0}`.
+- **The port keeps working without the prefix.** `http://server:2016/api/health`,
+  the `mc` CLI and scripts still work, and opening `http://server:2016/` sends
+  you to `/minicluster/`. A wrong setting cannot lock you out.
+- **Login is required exactly as before.** The prefix is removed before any
+  route or check runs, so every API path behind it needs the same login.
+- **The default is empty.** MiniCluster is then served at `/`, exactly as before.
 
 ---
 
