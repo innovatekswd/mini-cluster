@@ -4,7 +4,7 @@
 
 **The lightweight platform to deploy, manage, and monitor all your processes — from a beautiful web dashboard or CLI.**
 
-[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.26.1)](https://github.com/innovatekswd/mini-cluster/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.27.0)](https://github.com/innovatekswd/mini-cluster/releases/latest)
 [![License](https://img.shields.io/github/license/innovatekswd/mini-cluster)](https://github.com/innovatekswd/mini-cluster)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](https://github.com/innovatekswd/mini-cluster#-quick-start)
 [![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/innovatekswd/mini-cluster#-quick-start)
@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1
 **Windows (Command Prompt, or double-click):** download [`install.bat`](https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.bat) and run it. It asks for Administrator rights and needs no execution-policy change.
 ```bat
 install.bat
-install.bat -Port 9000 -Version 1.26.1
+install.bat -Port 9000 -Version 1.27.0
 ```
 
 > Open **http://localhost:2016** — you're in.
@@ -175,17 +175,17 @@ mc service list
 
 ## 📦 Downloads
 
-### Quick Download — v1.26.1
+### Quick Download — v1.27.0
 
 | Platform | Download |
 |----------|----------|
-| 🐧 Linux (.deb) | [minicluster_1.26.1_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster_1.26.1_amd64.deb) |
-| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.26.1-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster-api-1.26.1-linux-amd64.tar.gz) |
-| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/mc-linux-amd64) |
-| 🐧 Linux (.tar.gz arm64) | [minicluster-api-1.26.1-linux-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster-api-1.26.1-linux-arm64.tar.gz) |
-| 🍎 macOS (Apple Silicon) | [minicluster-api-1.26.1-darwin-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster-api-1.26.1-darwin-arm64.tar.gz) |
-| 🍎 macOS (Intel) | [minicluster-api-1.26.1-darwin-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster-api-1.26.1-darwin-amd64.tar.gz) |
-| 🪟 Windows (.zip) | [minicluster-1.26.1-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.26.1/minicluster-1.26.1-windows-amd64.zip) |
+| 🐧 Linux (.deb) | [minicluster_1.27.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster_1.27.0_amd64.deb) |
+| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.27.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-linux-amd64.tar.gz) |
+| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/mc-linux-amd64) |
+| 🐧 Linux (.tar.gz arm64) | [minicluster-api-1.27.0-linux-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-linux-arm64.tar.gz) |
+| 🍎 macOS (Apple Silicon) | [minicluster-api-1.27.0-darwin-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-darwin-arm64.tar.gz) |
+| 🍎 macOS (Intel) | [minicluster-api-1.27.0-darwin-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-darwin-amd64.tar.gz) |
+| 🪟 Windows (.zip) | [minicluster-1.27.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-1.27.0-windows-amd64.zip) |
 
 > 📂 **Browse all releases** on the [GitHub Releases page](https://github.com/innovatekswd/mini-cluster/releases).
 
