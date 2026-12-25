@@ -4,7 +4,7 @@
 
 **The lightweight platform to deploy, manage, and monitor all your processes — from a beautiful web dashboard or CLI.**
 
-[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.27.0)](https://github.com/innovatekswd/mini-cluster/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/innovatekswd/mini-cluster?label=v1.28.0)](https://github.com/innovatekswd/mini-cluster/releases/latest)
 [![License](https://img.shields.io/github/license/innovatekswd/mini-cluster)](https://github.com/innovatekswd/mini-cluster)
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](https://github.com/innovatekswd/mini-cluster#-quick-start)
 [![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/innovatekswd/mini-cluster#-quick-start)
@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.ps1
 **Windows (Command Prompt, or double-click):** download [`install.bat`](https://raw.githubusercontent.com/innovatekswd/mini-cluster/main/install.bat) and run it. It asks for Administrator rights and needs no execution-policy change.
 ```bat
 install.bat
-install.bat -Port 9000 -Version 1.27.0
+install.bat -Port 9000 -Version 1.28.0
 ```
 
 > Open **http://localhost:2016** — you're in.
@@ -175,17 +175,17 @@ mc service list
 
 ## 📦 Downloads
 
-### Quick Download — v1.27.0
+### Quick Download — v1.28.0
 
 | Platform | Download |
 |----------|----------|
-| 🐧 Linux (.deb) | [minicluster_1.27.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster_1.27.0_amd64.deb) |
-| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.27.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-linux-amd64.tar.gz) |
-| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/mc-linux-amd64) |
-| 🐧 Linux (.tar.gz arm64) | [minicluster-api-1.27.0-linux-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-linux-arm64.tar.gz) |
-| 🍎 macOS (Apple Silicon) | [minicluster-api-1.27.0-darwin-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-darwin-arm64.tar.gz) |
-| 🍎 macOS (Intel) | [minicluster-api-1.27.0-darwin-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-api-1.27.0-darwin-amd64.tar.gz) |
-| 🪟 Windows (.zip) | [minicluster-1.27.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.27.0/minicluster-1.27.0-windows-amd64.zip) |
+| 🐧 Linux (.deb) | [minicluster_1.28.0_amd64.deb](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster_1.28.0_amd64.deb) |
+| 🐧 Linux (.tar.gz amd64) | [minicluster-api-1.28.0-linux-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster-api-1.28.0-linux-amd64.tar.gz) |
+| 🐧 CLI (standalone) | [mc-linux-amd64](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/mc-linux-amd64) |
+| 🐧 Linux (.tar.gz arm64) | [minicluster-api-1.28.0-linux-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster-api-1.28.0-linux-arm64.tar.gz) |
+| 🍎 macOS (Apple Silicon) | [minicluster-api-1.28.0-darwin-arm64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster-api-1.28.0-darwin-arm64.tar.gz) |
+| 🍎 macOS (Intel) | [minicluster-api-1.28.0-darwin-amd64.tar.gz](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster-api-1.28.0-darwin-amd64.tar.gz) |
+| 🪟 Windows (.zip) | [minicluster-1.28.0-windows-amd64.zip](https://github.com/innovatekswd/mini-cluster/releases/download/v1.28.0/minicluster-1.28.0-windows-amd64.zip) |
 
 > 📂 **Browse all releases** on the [GitHub Releases page](https://github.com/innovatekswd/mini-cluster/releases).
 
@@ -349,7 +349,18 @@ MiniCluster relies on **WebSockets** for several core features:
 | Container shell | `/api/containers/{id}/exec/attach` |
 | Live logs, metrics & status | `/api/graphql` (subscriptions) |
 
-A plain `proxy_pass` **does not** forward WebSocket upgrades, so these break while
+A plain `proxy_pass` **does not** forward WebSocket upgrades. Since 1.28.0 these
+features keep working anyway: when the WebSocket cannot connect, MiniCluster falls
+back to server-sent events, then long-polling, then polling. The fallback is
+slower, and the header shows an amber badge while it is in use. Configure the
+proxy as below to get the full-speed connection back. MiniCluster sends
+`X-Accel-Buffering: no` on its event streams, so nginx forwards them unbuffered
+without extra settings. Other proxies that buffer responses need buffering
+turned off for `/api/` (the badge then shows long-poll instead of SSE).
+Settings → General → Live connection shows what each feature is using.
+To disable the fallbacks, set `server.stream_fallback: false`.
+
+Before 1.28.0 (or with the fallback turned off), these features break while
 the rest of the dashboard works normally.
 
 **Symptoms of a misconfigured proxy:**
